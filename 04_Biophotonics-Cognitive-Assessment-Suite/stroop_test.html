@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stroop Reaction-Time Task (research demo)</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#ffffff; --text:#1c1f26; --muted:#5b6270; --accent:#2b59c3; --stage:#1e1e1e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Arial, Helvetica, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .card { background:var(--card); border-radius:12px; padding:20px; box-shadow:0 1px 4px rgba(0,0,0,.12); margin-top:16px; }
+  .muted { color:var(--muted); font-size:.92rem; }
+  label { display:block; margin:12px 0 4px; font-weight:bold; }
+  input[type=text] { padding:8px 10px; font-size:1rem; width:100%; max-width:280px; }
+  button { font-size:1rem; padding:10px 18px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; margin:6px 6px 0 0; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.ghost { background:#e6e9f0; color:var(--text); }
+  #stage { background:var(--stage); border-radius:12px; height:220px; display:flex; align-items:center; justify-content:center; user-select:none; }
+  #stimulus { font-size:4.2rem; font-weight:bold; letter-spacing:2px; }
+  #resp button { min-width:110px; font-weight:bold; color:#111; }
+  #resp button[data-c=RED] { background:#e63946; color:#fff; } #resp button[data-c=GREEN] { background:#2fbf71; }
+  #resp button[data-c=BLUE] { background:#4895ef; } #resp button[data-c=YELLOW] { background:#ffd60a; }
+  table { border-collapse: collapse; width:100%; margin-top:8px; }
+  th, td { border:1px solid #cfd4de; padding:6px 8px; text-align:left; font-size:.95rem; }
+  th { background:#eef1f7; }
+  .hidden { display:none; }
+  progress { width:100%; height:10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Stroop Reaction-Time Task</h1>
+  <div class="muted">Research demo. Not a diagnostic or clinical test.</div>
+
+  <section id="intro" class="card">
+    <p>You will see colour words printed in coloured ink. <b>Respond to the INK colour, not to the word.</b>
+       Press <b>R</b> (red), <b>G</b> (green), <b>B</b> (blue) or <b>Y</b> (yellow), or click the coloured buttons, as fast and as accurately as you can.</p>
+    <p class="muted">There are 8 practice trials (with feedback), then 48 test trials. It takes about 4 minutes.
+       Colour-vision difficulty may affect results.</p>
+    <label for="pid">Participant code (no names, e.g. P001)</label>
+    <input id="pid" type="text" maxlength="12" autocomplete="off" placeholder="P001">
+    <label><input id="consent" type="checkbox"> I am 18 or older, I take part voluntarily, and I understand that my responses stay on this device
+      and are saved only if I download the CSV file.</label>
+    <button id="startBtn" disabled>Start practice</button>
+  </section>
+
+  <section id="task" class="card hidden">
+    <div class="muted" id="phaseLabel"></div>
+    <progress id="prog" value="0" max="1"></progress>
+    <div id="stage"><div id="stimulus"></div></div>
+    <div id="resp" style="margin-top:12px">
+      <button data-c="RED">Red (R)</button><button data-c="GREEN">Green (G)</button>
+      <button data-c="BLUE">Blue (B)</button><button data-c="YELLOW">Yellow (Y)</button>
+    </div>
+  </section>
+
+  <section id="results" class="card hidden">
+    <h2 style="margin-top:0">Results</h2>
+    <div id="summary"></div>
+    <button id="dlBtn">Download CSV</button>
+    <button id="againBtn" class="ghost">Run again</button>
+    <p class="muted">The Stroop effect is the extra time needed when word and ink disagree (incongruent) compared with when they agree (congruent).
+       Only correct trials are used for reaction times.</p>
+  </section>
+</main>
+
+<script>
+// ==LOGIC_START==
+const NAMES = ["RED", "GREEN", "BLUE", "YELLOW"];
+const COLORS = { RED: "#e63946", GREEN: "#2fbf71", BLUE: "#4895ef", YELLOW: "#ffd60a" };
+const KEYMAP = { r: "RED", g: "GREEN", b: "BLUE", y: "YELLOW" };
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffle(arr, rnd) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+// nPer = trials per condition; returns shuffled congruent + incongruent trials
+function makeTrials(nPer, rnd) {
+  const trials = [];
+  for (let i = 0; i < nPer; i++) {
+    const w = NAMES[i % 4];
+    trials.push({ condition: "congruent", word: w, ink: w });
+    const other = NAMES[(i % 4 + 1 + Math.floor(rnd() * 3)) % 4];     // any ink different from the word
+    trials.push({ condition: "incongruent", word: w, ink: other });
+  }
+  return shuffle(trials, rnd).map((t, k) => Object.assign({ trial: k + 1 }, t));
+}
+function mean(x) { return x.length ? x.reduce((a, b) => a + b, 0) / x.length : NaN; }
+function median(x) { if (!x.length) return NaN; const s = x.slice().sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+function summarize(rows) {
+  const out = {};
+  for (const cond of ["congruent", "incongruent"]) {
+    const r = rows.filter(x => x.condition === cond);
+    const ok = r.filter(x => x.correct === 1);
+    out[cond] = { n: r.length, accuracy: r.length ? ok.length / r.length : NaN, meanRT: mean(ok.map(x => x.rt_ms)),
+                  medianRT: median(ok.map(x => x.rt_ms)), timeouts: r.filter(x => x.response === "TIMEOUT").length };
+  }
+  out.stroopEffectMs = out.incongruent.meanRT - out.congruent.meanRT;
+  return out;
+}
+function toCSV(rows, participant) {
+  const head = ["participant", "trial", "condition", "word", "ink", "response", "correct", "rt_ms"];
+  const esc = v => { const s = String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return [head.join(",")].concat(rows.map(r => [participant, r.trial, r.condition, r.word, r.ink, r.response, r.correct,
+    r.rt_ms === null ? "" : r.rt_ms.toFixed(1)].map(esc).join(","))).join("\n");
+}
+// ==LOGIC_END==
+
+// ---------------- interface (browser only) ----------------
+if (typeof document !== "undefined") {
+  const $ = id => document.getElementById(id);
+  const FIX_MS = 500, TIMEOUT_MS = 3000, ITI_MS = 300, FEEDBACK_MS = 500;
+  let rows = [], queue = [], phase = "", current = null, t0 = 0, accepting = false, timer = null, participant = "", total = 0, doneCount = 0;
+
+  function show(id) { ["intro", "task", "results"].forEach(s => $(s).classList.toggle("hidden", s !== id)); }
+  function validate() { $("startBtn").disabled = !($("consent").checked && $("pid").value.trim().length > 0); }
+  $("consent").addEventListener("change", validate); $("pid").addEventListener("input", validate);
+
+  function startPhase(name, trials) {
+    phase = name; queue = trials.slice(); total = trials.length; doneCount = 0;
+    $("phaseLabel").textContent = name === "practice" ? "Practice (with feedback)" : "Test";
+    $("prog").max = total; $("prog").value = 0; nextTrial();
+  }
+  function nextTrial() {
+    if (!queue.length) {
+      if (phase === "practice") { $("stimulus").style.color = "#fff"; $("stimulus").textContent = "Practice finished. Press any key or click a button to start the test.";
+        $("stimulus").style.fontSize = "1.3rem"; waitForStart = true; return; }
+      return finish();
+    }
+    current = queue.shift(); $("stimulus").style.fontSize = ""; $("stimulus").style.color = "#fff"; $("stimulus").textContent = "+";
+    accepting = false;
+    timer = setTimeout(showStimulus, FIX_MS);
+  }
+  let waitForStart = false;
+  function showStimulus() {
+    $("stimulus").textContent = current.word; $("stimulus").style.color = COLORS[current.ink];
+    requestAnimationFrame(() => { t0 = performance.now(); accepting = true; timer = setTimeout(() => respond("TIMEOUT"), TIMEOUT_MS); });
+  }
+  function respond(resp) {
+    if (waitForStart) { waitForStart = false; startPhase("test", makeTrials(24, Math.random)); return; }
+    if (!accepting) return;
+    accepting = false; clearTimeout(timer);
+    const rt = resp === "TIMEOUT" ? null : performance.now() - t0;
+    const correct = resp === current.ink ? 1 : 0;
+    if (phase === "test") rows.push({ trial: current.trial, condition: current.condition, word: current.word, ink: current.ink, response: resp, correct, rt_ms: rt });
+    doneCount++; $("prog").value = doneCount;
+    if (phase === "practice") {
+      $("stimulus").style.color = "#fff"; $("stimulus").style.fontSize = "2rem";
+      $("stimulus").textContent = resp === "TIMEOUT" ? "Too slow" : (correct ? "Correct" : "Incorrect");
+      timer = setTimeout(nextTrial, FEEDBACK_MS);
+    } else { $("stimulus").textContent = ""; timer = setTimeout(nextTrial, ITI_MS); }
+  }
+  document.addEventListener("keydown", e => {
+    if ($("task").classList.contains("hidden")) return;
+    const k = e.key.toLowerCase();
+    if (KEYMAP[k]) respond(KEYMAP[k]); else if (waitForStart) respond("X");
+  });
+  document.querySelectorAll("#resp button").forEach(b => b.addEventListener("click", () => respond(b.dataset.c)));
+
+  function fmt(x) { return isNaN(x) ? "n/a" : x.toFixed(0); }
+  function finish() {
+    const s = summarize(rows);
+    $("summary").innerHTML = "<table><tr><th>Condition</th><th>Mean RT (ms)</th><th>Median RT (ms)</th><th>Accuracy</th><th>Timeouts</th></tr>" +
+      ["congruent", "incongruent"].map(c => `<tr><td>${c}</td><td>${fmt(s[c].meanRT)}</td><td>${fmt(s[c].medianRT)}</td><td>${(100 * s[c].accuracy).toFixed(0)}%</td><td>${s[c].timeouts}</td></tr>`).join("") +
+      `</table><p><b>Stroop effect (incongruent - congruent mean RT): ${fmt(s.stroopEffectMs)} ms</b></p>`;
+    show("results");
+  }
+  $("startBtn").addEventListener("click", () => {
+    participant = $("pid").value.trim(); rows = []; show("task");
+    startPhase("practice", makeTrials(4, Math.random));
+  });
+  $("dlBtn").addEventListener("click", () => {
+    const blob = new Blob([toCSV(rows, participant)], { type: "text/csv" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `stroop_${participant}_${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  });
+  $("againBtn").addEventListener("click", () => { rows = []; show("intro"); });
+}
+</script>
+</body>
+</html>

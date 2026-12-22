@@ -1,0 +1,12 @@
+MONTE CARLO (illustrative optical properties; mu_s' = 1.0 /mm)
+low absorption (mu_a = 0.01 /mm): mean maximum depth (mm) at separations [10, 15, 20, 25, 30, 35, 40] = 5.7, 8.1, 9.7, 11.7, 14.1, 15.5, 17.5
+  diffusion-theory penetration depth 1/sqrt(3 mu_a (mu_a + mu_s')) = 5.7 mm
+high absorption (mu_a = 0.05 /mm): mean maximum depth (mm) at separations [10, 15, 20, 25, 30, 35, 40] = 3.9, 5.5, 6.8, 8.9, nan, nan, nan
+  diffusion-theory penetration depth 1/sqrt(3 mu_a (mu_a + mu_s')) = 2.5 mm
+
+MODIFIED BEER-LAMBERT
+OD noise SD 0: estimated dHbO +1.00 +/- 0.00 uM, dHbR -0.30 +/- 0.00 uM (planted +1.00 and -0.30)
+OD noise SD 0.0001: estimated dHbO +1.00 +/- 0.01 uM, dHbR -0.30 +/- 0.01 uM (planted +1.00 and -0.30)
+OD noise SD 0.0005: estimated dHbO +1.00 +/- 0.04 uM, dHbR -0.30 +/- 0.03 uM (planted +1.00 and -0.30)
+OD noise SD 0.002: estimated dHbO +1.01 +/- 0.16 uM, dHbR -0.30 +/- 0.11 uM (planted +1.00 and -0.30)
+Condition number of the 2x2 extinction matrix (760/850 nm): 3.2
